@@ -476,6 +476,24 @@ describe('server-v2 /api/v1 fs routes', () => {
     expect(children.data.items.map((i) => i.name)).toContain('keep.txt');
   });
 
+  it('fs:list lists directories re-included by a trailing-slash negation', async () => {
+    await writeFile(join(work!, '.gitignore'), '/*\n!/*.md\n!/.gitignore\n!/docs/\n');
+    await mkdir(join(work!, 'docs'));
+    await writeFile(join(work!, 'docs/a.md'), '');
+    await writeFile(join(work!, 'AGENTS.md'), '');
+    const id = await createSession();
+
+    const root = await postFs<{ items: FsEntryWire[]; truncated: boolean }>(id, 'list', {});
+    const names = root.data.items.map((i) => i.name);
+    expect(names).toContain('docs');
+    expect(names).toContain('AGENTS.md');
+
+    const children = await postFs<{ items: FsEntryWire[]; truncated: boolean }>(id, 'list', {
+      path: 'docs',
+    });
+    expect(children.data.items.map((i) => i.name)).toEqual(['a.md']);
+  });
+
   it('fs:list traverses ignored ancestor directories of allowed matches', async () => {
     await writeFile(join(work!, '.gitignore'), 'ignored-dir/\n');
     await mkdir(join(work!, 'ignored-dir/nested'), { recursive: true });

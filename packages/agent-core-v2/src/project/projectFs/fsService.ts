@@ -251,9 +251,9 @@ export class ProjectFsService implements IProjectFsService {
     while (queue.length > 0) {
       const entry = queue.shift()!;
       if (budgetExhausted && entry.viaSymlink) continue;
-      let names: readonly string[];
+      let entries: readonly { readonly name: string; readonly isDirectory: boolean }[];
       try {
-        names = (await this.hostFs.readdir(absOf(entry.relPath))).map((e) => e.name);
+        entries = await this.hostFs.readdir(absOf(entry.relPath));
       } catch (error) {
         if (entry.relPath === (rel === '.' ? '' : rel) ||
           (error instanceof Error2 && error.code === ErrorCodes.OS_FS_DIRECTORY_TOO_LARGE)) {
@@ -267,11 +267,15 @@ export class ProjectFsService implements IProjectFsService {
         readonly childRel: string;
         readonly ancestorOfAllowed: boolean;
       }[] = [];
-      for (const name of names) {
+      for (const item of entries) {
+        const name = item.name;
         if (!req.show_hidden && isHidden(name)) continue;
         const childRel = entry.relPath === '' ? name : `${entry.relPath}/${name}`;
         let ancestorOfAllowed = false;
-        if (gitignore && (gitignore.ignores(childRel) || gitignore.ignores(`${childRel}/`))) {
+        const ignoredByGitignore = gitignore !== undefined && (item.isDirectory
+          ? gitignore.ignores(`${childRel}/`)
+          : gitignore.ignores(childRel));
+        if (ignoredByGitignore) {
           if (req.allow_ignored_globs === undefined) continue;
           if (!matchesAnyGlob(childRel, req.allow_ignored_globs)) {
             if (!globCanMatchBelow(childRel, req.allow_ignored_globs)) continue;
